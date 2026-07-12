@@ -16,7 +16,7 @@ from datetime import datetime
 from core.llm import LLM
 from core.logger import log_event
 from rag.setup import build_knowledge_adapter
-from orchestrator.nodes import init_nodes
+from orchestrator.context import PipelineContext
 from orchestrator.graph import build_graph
 
 
@@ -33,6 +33,7 @@ def main():
     parser.add_argument("--ingest", action="store_true", help="Force re-ingest documents")
     parser.add_argument("--query", type=str, default=None, help="Custom investigation request")
     parser.add_argument("--model", type=str, default=None, help="Override LLM model name")
+    parser.add_argument("--task-id", type=str, default=None, help="Investigation task ID (default: auto-generated)")
     args = parser.parse_args()
 
     print("=" * 60)
@@ -48,15 +49,15 @@ def main():
     llm = LLM(model=args.model)
     print(f"  Using model: {llm.model}")
 
-    # ── Step 3: Inject dependencies into orchestrator nodes ──
-    init_nodes(llm=llm, adapter=adapter)
+    # ── Step 3: Build dependency context (thread-safe, no globals) ──
+    ctx = PipelineContext(llm=llm, adapter=adapter)
 
     # ── Step 4: Build the LangGraph ──
     print("[INIT] Building investigation graph ...")
     graph = build_graph()
 
     # ── Step 5: Prepare initial state ──
-    task_id = "SC-042"
+    task_id = args.task_id or f"INV-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
     user_request = args.query or DEMO_REQUEST
 
     initial_state = {
@@ -73,7 +74,10 @@ def main():
 
     # ── Step 6: Run the graph ──
     try:
-        final_state = graph.invoke(initial_state)
+        final_state = graph.invoke(
+            initial_state,
+            config={"configurable": {"pipeline_ctx": ctx}},
+        )
     except KeyboardInterrupt:
         print("\n\n[ABORT] Investigation cancelled by user.")
         log_event("investigation_aborted", "orchestrator", task_id)

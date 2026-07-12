@@ -2,17 +2,33 @@
 Structured audit logger.
 
 Every agent action writes a JSONL event to audit/events.jsonl.
-This provides full traceability for the investigation pipeline.
+Uses Python's logging module with a RotatingFileHandler, which is
+thread-safe and handles log rotation automatically.
 """
 
 import json
+import logging
 from datetime import datetime, timezone
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 import config
 
-
 AUDIT_FILE = config.AUDIT_LOG
 AUDIT_FILE.parent.mkdir(parents=True, exist_ok=True)
+
+# One logger, one handler, configured once at import time
+_audit_logger = logging.getLogger("autoagent.audit")
+if not _audit_logger.handlers:
+    _handler = RotatingFileHandler(
+        AUDIT_FILE,
+        maxBytes=10_000_000,   # 10 MB per file
+        backupCount=5,
+        encoding="utf-8",
+    )
+    _handler.setFormatter(logging.Formatter("%(message)s"))
+    _audit_logger.addHandler(_handler)
+    _audit_logger.setLevel(logging.INFO)
+    _audit_logger.propagate = False
 
 
 def log_event(
@@ -31,10 +47,7 @@ def log_event(
         "status": status,
         "data": data or {},
     }
-
-    with open(AUDIT_FILE, "a", encoding="utf-8") as f:
-        f.write(json.dumps(event) + "\n")
-
+    _audit_logger.info(json.dumps(event))
     return event
 
 

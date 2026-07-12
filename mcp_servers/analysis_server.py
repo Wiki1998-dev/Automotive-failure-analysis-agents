@@ -9,7 +9,9 @@ Provides structured analysis tools:
 
 import json
 from pathlib import Path
+
 from fastmcp import FastMCP
+from pydantic import BaseModel, Field
 import config
 
 mcp = FastMCP("analysis-server")
@@ -17,33 +19,67 @@ mcp = FastMCP("analysis-server")
 DATA_DIR = config.DATA_DIR / "scenarios"
 
 
-@mcp.tool()
-def get_scenario_metadata(scenario_id: str) -> dict:
-    """Load the full scenario JSON by ID."""
+# ── Response models ───────────────────────────────────────────
+
+class SensorComparison(BaseModel):
+    camera: dict
+    radar: dict
+    disagreement: bool
+
+class XAISummary(BaseModel):
+    data: dict
+
+
+# ── Internal loader (not a tool — used by other tools) ────────
+
+def _load_scenario(scenario_id: str) -> dict:
+    """Load raw scenario JSON from disk. Raises FileNotFoundError if missing."""
     path = DATA_DIR / f"{scenario_id}.json"
     if not path.exists():
-        return {"error": f"Scenario {scenario_id} not found"}
+        raise FileNotFoundError(f"Scenario '{scenario_id}' not found in {DATA_DIR}")
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+# ── Tools ─────────────────────────────────────────────────────
+
 @mcp.tool()
-def compare_sensor_predictions(scenario_id: str) -> dict:
+def get_scenario_metadata(
+    scenario_id: str = Field(description="Scenario identifier, e.g. 'SC-042'"),
+) -> dict:
+    """Load the full scenario JSON by ID. Returns the raw scenario data dict."""
+    try:
+        return _load_scenario(scenario_id)
+    except FileNotFoundError as e:
+        return {"error": str(e)}
+
+
+@mcp.tool()
+def compare_sensor_predictions(
+    scenario_id: str = Field(description="Scenario identifier, e.g. 'SC-042'"),
+) -> SensorComparison | dict:
     """Compare camera vs radar predictions for a scenario."""
-    data = get_scenario_metadata(scenario_id)
-    if "error" in data:
-        return data
-    preds = data["predictions"]
-    return {
-        "camera": preds["camera_model"],
-        "radar": preds["radar_model"],
-        "disagreement": preds["camera_model"]["class"] != preds["radar_model"]["class"],
-    }
+    try:
+        data = _load_scenario(scenario_id)
+    except FileNotFoundError as e:
+        return {"error": str(e)}
+
+    preds = data.get("predictions", {})
+    camera = preds.get("camera_model", {})
+    radar = preds.get("radar_model", {})
+    return SensorComparison(
+        camera=camera,
+        radar=radar,
+        disagreement=camera.get("class") != radar.get("class"),
+    )
 
 
 @mcp.tool()
-def get_xai_summary(scenario_id: str) -> dict:
+def get_xai_summary(
+    scenario_id: str = Field(description="Scenario identifier, e.g. 'SC-042'"),
+) -> dict:
     """Get the explainability (XAI) summary for a scenario."""
-    data = get_scenario_metadata(scenario_id)
-    if "error" in data:
-        return data
+    try:
+        data = _load_scenario(scenario_id)
+    except FileNotFoundError as e:
+        return {"error": str(e)}
     return data.get("xai_summary", {})

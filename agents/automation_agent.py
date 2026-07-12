@@ -1,114 +1,66 @@
 """
-Automation Agent.
+Automation Agent — thin wrapper over the automation MCP server tools.
 
-Executes approved actions: saves the investigation report
-and creates an engineering follow-up ticket.
-
-Only runs after explicit human approval.
+All file-writing logic lives in mcp_servers/automation_server.py.
+This class exists only to keep the agent API consistent with the rest
+of the pipeline and to log audit events.
 """
-
-import json
-from datetime import datetime
-from pathlib import Path
 
 from core.schemas import AutomationResult
 from core.logger import log_event
-import config
-
-REPORT_DIR = config.WORKSPACE_DIR / "reports"
-TICKET_DIR = config.WORKSPACE_DIR / "tickets"
-
-REPORT_DIR.mkdir(parents=True, exist_ok=True)
-TICKET_DIR.mkdir(parents=True, exist_ok=True)
+from mcp_servers.automation_server import save_report as _save_report
+from mcp_servers.automation_server import create_ticket as _create_ticket
 
 
 class AutomationAgent:
-    def run(self, task_id: str, final_synthesis: dict, human_feedback: str = "") -> list[AutomationResult]:
-        """Execute approved automation actions."""
+    def run(
+        self,
+        task_id: str,
+        final_synthesis: dict,
+        report_markdown: str,
+        human_feedback: str = "",
+    ) -> list[AutomationResult]:
+        """Execute approved automation actions via the MCP server tools."""
         log_event("agent_start", "automation_agent", task_id)
         results: list[AutomationResult] = []
 
         # ── Action 1: Save investigation report ──
         try:
-            report_md = self._build_report_markdown(task_id, final_synthesis, human_feedback)
-            report_path = REPORT_DIR / f"{task_id}.md"
-            report_path.write_text(report_md, encoding="utf-8")
-
+            r = _save_report(task_id=task_id, report_markdown=report_markdown)
             results.append(
                 AutomationResult(
-                    success=True,
+                    success=r["success"],
                     action_type="save_report",
-                    output_reference=str(report_path),
+                    output_reference=r["path"],
                 )
             )
-            log_event("action_executed", "automation_agent", task_id, data={"action": "save_report", "path": str(report_path)})
+            log_event("action_executed", "automation_agent", task_id,
+                      data={"action": "save_report", "path": r["path"]})
         except Exception as e:
-            results.append(
-                AutomationResult(success=False, action_type="save_report", error=str(e))
-            )
+            results.append(AutomationResult(success=False, action_type="save_report", error=str(e)))
 
         # ── Action 2: Create follow-up ticket ──
         try:
-            ticket_id = f"ENG-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
-            ticket_path = TICKET_DIR / f"{ticket_id}.json"
-            ticket_payload = {
-                "ticket_id": ticket_id,
-                "title": f"Follow-up: Investigation {task_id}",
-                "body": final_synthesis.get("final_summary", "See attached report."),
-                "next_steps": final_synthesis.get("recommended_next_steps", []),
-                "created_at": datetime.now().isoformat(),
-                "human_feedback": human_feedback,
-            }
-            ticket_path.write_text(json.dumps(ticket_payload, indent=2), encoding="utf-8")
-
+            r = _create_ticket(
+                title=f"Follow-up: Investigation {task_id}",
+                body=final_synthesis.get("final_summary", "See attached report."),
+                metadata={
+                    "task_id": task_id,
+                    "next_steps": final_synthesis.get("recommended_next_steps", []),
+                    "human_feedback": human_feedback,
+                },
+            )
             results.append(
                 AutomationResult(
-                    success=True,
+                    success=r["success"],
                     action_type="create_ticket",
-                    output_reference=ticket_id,
+                    output_reference=r["ticket_id"],
                 )
             )
-            log_event("action_executed", "automation_agent", task_id, data={"action": "create_ticket", "ticket_id": ticket_id})
+            log_event("action_executed", "automation_agent", task_id,
+                      data={"action": "create_ticket", "ticket_id": r["ticket_id"]})
         except Exception as e:
-            results.append(
-                AutomationResult(success=False, action_type="create_ticket", error=str(e))
-            )
+            results.append(AutomationResult(success=False, action_type="create_ticket", error=str(e)))
 
         log_event("agent_complete", "automation_agent", task_id, data={"actions": len(results)})
         return results
-
-    @staticmethod
-    def _build_report_markdown(task_id: str, synthesis: dict, feedback: str) -> str:
-        lines = [
-            f"# Investigation Report: {task_id}",
-            f"Generated: {datetime.now().isoformat()}",
-            "",
-            "## Summary",
-            synthesis.get("final_summary", "No summary available."),
-            "",
-            "## Accepted Findings",
-        ]
-        for f in synthesis.get("accepted_findings", []):
-            lines.append(f"- {f}")
-
-        lines.append("")
-        lines.append("## Rejected Findings")
-        for f in synthesis.get("rejected_findings", []):
-            lines.append(f"- {f}")
-
-        lines.append("")
-        lines.append("## Unresolved Points")
-        for p in synthesis.get("unresolved_points", []):
-            lines.append(f"- {p}")
-
-        lines.append("")
-        lines.append("## Recommended Next Steps")
-        for s in synthesis.get("recommended_next_steps", []):
-            lines.append(f"- {s}")
-
-        if feedback:
-            lines.append("")
-            lines.append("## Human Feedback")
-            lines.append(feedback)
-
-        return "\n".join(lines)

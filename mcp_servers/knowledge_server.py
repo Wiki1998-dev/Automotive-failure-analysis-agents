@@ -21,10 +21,20 @@ def set_adapter(adapter: KnowledgeAdapter):
     _adapter = adapter
 
 
+def _require_adapter():
+    """Raise a clear error if the adapter has not been initialised yet."""
+    if _adapter is None:
+        raise RuntimeError(
+            "KnowledgeAdapter is not initialised. "
+            "Call set_adapter() before starting the server."
+        )
+    return _adapter
+
+
 @mcp.tool()
 def search_internal_docs(query: str, top_k: int = 5) -> list[dict]:
     """Search all internal documents for relevant evidence."""
-    results = _adapter.search(query=query, top_k=top_k)
+    results = _require_adapter().search(query=query, top_k=top_k)
     return [
         {
             "text": r.text,
@@ -39,7 +49,7 @@ def search_internal_docs(query: str, top_k: int = 5) -> list[dict]:
 @mcp.tool()
 def find_similar_incidents(query: str, top_k: int = 5) -> list[dict]:
     """Search specifically for similar incident reports."""
-    results = _adapter.search(query=query, top_k=top_k)
+    results = _require_adapter().search(query=query, top_k=top_k)
     return [
         {
             "text": r.text,
@@ -55,7 +65,7 @@ def find_similar_incidents(query: str, top_k: int = 5) -> list[dict]:
 @mcp.tool()
 def search_requirements(query: str, top_k: int = 5) -> list[dict]:
     """Search specifically for relevant requirements."""
-    results = _adapter.search(query=query, top_k=top_k)
+    results = _require_adapter().search(query=query, top_k=top_k)
     return [
         {
             "text": r.text,
