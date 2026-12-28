@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-AutoAgent — Local Multi-Agent Engineering Copilot
-for Automotive Failure Investigation.
+AFAMA — Automotive Failure Analysis Multi-Agent.
+Local engineering copilot for failure investigation.
 
 Usage:
     python main.py                          # run the demo investigation
@@ -22,7 +22,7 @@ from rag.setup import build_knowledge_adapter
 from orchestrator.context import PipelineContext
 from orchestrator.graph import build_graph
 
-logger = structlog.get_logger("autoagent.main")
+logger = structlog.get_logger("afama.main")
 
 
 class _Terminated(BaseException):
@@ -50,7 +50,7 @@ DEMO_REQUEST = (
 
 
 def main():
-    parser = argparse.ArgumentParser(description="AutoAgent Investigation Pipeline")
+    parser = argparse.ArgumentParser(description="AFAMA investigation pipeline")
     parser.add_argument("--ingest", action="store_true", help="Force re-ingest documents")
     parser.add_argument("--query", type=str, default=None, help="Custom investigation request")
     parser.add_argument("--model", type=str, default=None, help="Override LLM model name")

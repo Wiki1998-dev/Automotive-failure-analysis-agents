@@ -23,7 +23,7 @@ AUDIT_FILE.parent.mkdir(parents=True, exist_ok=True)
 _audit_lock = threading.Lock()
 
 # One logger, one handler, configured once at import time
-_audit_logger = logging.getLogger("autoagent.audit")
+_audit_logger = logging.getLogger("afama.audit")
 if not _audit_logger.handlers:
     _handler = RotatingFileHandler(
         AUDIT_FILE,

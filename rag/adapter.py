@@ -9,7 +9,7 @@ from typing import Any
 
 from rag.vectorstores.chroma_store import EmptyRAGError
 
-logger = structlog.get_logger("autoagent.rag")
+logger = structlog.get_logger("afama.rag")
 
 
 @dataclass

@@ -1,6 +1,6 @@
 # Agent Skills & Personas (`/skills`)
 
-This folder contains the prompt engineering backend for AutoAgent. Instead of hiding system prompts in Python code, they are exposed here as pure Markdown (`.md`) files.
+This folder contains the prompt engineering backend for AFAMA. Instead of hiding system prompts in Python code, they are exposed here as pure Markdown (`.md`) files.
 
 ## Philosophy
 Separating prompts from logic enables non-programmers (like lead engineers or compliance officers) to review, tweak, and perfect the behavior of the AI agents.

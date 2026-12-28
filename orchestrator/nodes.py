@@ -42,7 +42,7 @@ from core.logger import log_event
 from langchain_core.runnables import RunnableConfig
 from orchestrator.context import PipelineContext
 
-logger = structlog.get_logger("autoagent.nodes")
+logger = structlog.get_logger("afama.nodes")
 
 
 def _ctx(config: RunnableConfig) -> PipelineContext:

@@ -396,7 +396,7 @@ class ManualDoc(BaseDocTemplate):
         canv.setFillColor(MID)
         canv.drawString(2 * cm, A4[1] - 1.4 * cm, "AFAMA — Harness Technical Manual")
         canv.drawRightString(A4[0] - 2 * cm, A4[1] - 1.4 * cm, "Version 1.0 · November 2026")
-        canv.drawString(2 * cm, 1.0 * cm, "github.com/Wiki1998-dev/Autoagent")
+        canv.drawString(2 * cm, 1.0 * cm, "github.com/Wiki1998-dev/automotive-failure-analysis-agents")
         canv.drawRightString(A4[0] - 2 * cm, 1.0 * cm, f"Page {doc.page}")
         canv.restoreState()
 
@@ -425,8 +425,8 @@ def build():
         ["Version", "1.0"],
         ["Date", "24 November 2026"],
         ["Author / maintainer", "Syed Waqar Ul Haq"],
-        ["Repository", "github.com/Wiki1998-dev/Autoagent (branch main)"],
-        ["Code baseline", f"Commit {c('3c139e3')} plus the evidence-retrieval update in "
+        ["Repository", "github.com/Wiki1998-dev/automotive-failure-analysis-agents (branch main)"],
+        ["Code baseline", f"Commit {c('bc015e6')} plus the evidence-retrieval update in "
                           f"{c('agents/evidence_agent.py')} and {c('config.py')} described in §14"],
         ["Audience", "Developers, ML/AI engineers and operators who run, maintain or extend AFAMA"],
         ["Status", "Released"],
@@ -533,7 +533,7 @@ def build():
 
     story += [H2("2.3  Repository layout")]
     story.append(code("""
-Autoagent/
+automotive-failure-analysis-agents/
 ├── main.py                  CLI entry point
 ├── config.py                all settings (environment-driven)
 ├── agents/                  8 agent classes (+ base_specialist.py)
@@ -692,7 +692,7 @@ class QualityAgent(BaseSpecialistAgent):
     ], [1.3, 4])
     story += callout("Keep skill examples aligned with " + c("core/schemas.py") + ". The LLM client "
                      "already appends a generated JSON example of the contract; a contradicting example "
-                     "inside the skill is a common source of parse failures (see commit " + c("b3e64e1") + ").", "info")
+                     "inside the skill is a common source of parse failures (see commit " + c("356be57") + ").", "info")
     story += [H2("4.5  Evidence retrieval strategy")]
     story.append(P("The Evidence Agent is the only agent that queries the knowledge base. Its retrieval "
                    "is implemented by two functions in " + c("agents/evidence_agent.py") + "."))
@@ -805,7 +805,7 @@ class QualityAgent(BaseSpecialistAgent):
         [c("automation_server"), c("create_ticket"), "Write " + c("workspace/tickets/ENG-<UTC timestamp>.json") + "."],
     ], [1.2, 2.2, 2.6])
     story.append(P("Path handling in the analysis and automation servers was hardened against path "
-                   "traversal (commit " + c("ec67468") + "), so a crafted scenario or task id cannot write "
+                   "traversal (commit " + c("c8dea04") + "), so a crafted scenario or task id cannot write "
                    "outside the workspace."))
     story.append(P("To run a server as an independent process:"))
     story.append(code("""
@@ -913,7 +913,7 @@ uvicorn mcp_servers.automation_server:app --port 8102
         [c("VLLM_BASE_URL"), "http://localhost:8000/v1", "vLLM OpenAI-compatible endpoint."],
         [c("VLLM_MODEL"), "meta-llama/Llama-3.1-8B-Instruct", "Model id served by vLLM."],
         [c("VLLM_API_KEY"), "(empty)", "Only if the vLLM server requires auth. A warning is printed when unset with the vllm backend."],
-        [c("CHROMA_COLLECTION"), "autoagent_knowledge", "ChromaDB collection name."],
+        [c("CHROMA_COLLECTION"), "afama_knowledge", "ChromaDB collection name."],
         [c("RETRIEVAL_TOP_K"), "5", "Base hits per query (evidence agent fetches 2×)."],
         [c("EVIDENCE_MAX_CHUNKS_PER_SOURCE"), "3", "Max chunks from one file in the evidence prompt."],
         [c("EVIDENCE_CHAR_BUDGET"), "9000", "Max evidence characters in the prompt. Raise for larger-context models."],
@@ -948,7 +948,7 @@ winget install Microsoft.VCRedist.2015+.x64
 winget install Ollama.Ollama
 
 # 3. Project environment
-cd Autoagent
+cd automotive-failure-analysis-agents
 py -V:3.12 -m venv venv
 venv\\Scripts\\python -m pip install -r requirements.txt
 copy .env.example .env            # then set LLM_MODEL (see 12.5)
@@ -1101,33 +1101,33 @@ echo approve | python main.py --task-id TEST-001
     story += table([
         ["Commit", "Date", "Change"],
         [c("aa18b22"), "2026-07-11", "Initial commit: pipeline, agents, RAG, MCP servers."],
-        [c("aba3b7f"), "2026-07-12", "Fixes."],
-        [c("92ba995"), "2026-07-12", "vLLM backend; ingestion of any file type via MarkItDown."],
-        [c("ada1397"), "2026-07-12", "Documentation."],
-        [c("ec67468"), "2026-07-13", "Path-traversal fixes in MCP servers; report backup strategy."],
-        [c("cbaaf01"), "2026-07-13", "Timeouts for LLM backends and ChromaDB queries."],
-        [c("829253a"), "2026-07-13", "Removed unused imports and dead code."],
-        [c("fbd6a50"), "2026-07-13", "Fixed partial-line read race in the audit logger (shared lock)."],
-        [c("4a16098"), "2026-07-13", "Node-level error handling, structlog, SIGTERM handler."],
-        [c("8e47b27"), "2026-07-13", "Stronger Pydantic schemas; automation agent uses typed results."],
-        [c("89f8820"), "2026-07-13", "Rate-limit semaphore, all parse errors surfaced, exponential backoff."],
-        [c("7a6386a"), "2026-07-13", "Graceful empty RAG results; embedding-model version check."],
-        [c("48dd526"), "2026-07-13", "Configuration and README for production architecture."],
-        [c("2c9b004"), "2026-07-13", "LangSmith tracing for LLM and LangGraph."],
-        [c("4f41ba6"), "2026-07-13", "Increased LLM timeout (later found to break Windows)."],
-        [c("b3e64e1"), "2026-07-13", "Critic skill examples aligned with the Disagreement schema."],
-        [c("52064e9, 94626a2"), "2026-07-13", "README renamed to AFAMA."],
+        [c("1422d5c"), "2026-07-12", "Fixes."],
+        [c("ce57053"), "2026-07-12", "vLLM backend; ingestion of any file type via MarkItDown."],
+        [c("506ed91"), "2026-07-12", "Documentation."],
+        [c("c8dea04"), "2026-07-13", "Path-traversal fixes in MCP servers; report backup strategy."],
+        [c("f932811"), "2026-07-13", "Timeouts for LLM backends and ChromaDB queries."],
+        [c("52a2b0c"), "2026-07-13", "Removed unused imports and dead code."],
+        [c("551795e"), "2026-07-13", "Fixed partial-line read race in the audit logger (shared lock)."],
+        [c("7846d0f"), "2026-07-13", "Node-level error handling, structlog, SIGTERM handler."],
+        [c("449e5f3"), "2026-07-13", "Stronger Pydantic schemas; automation agent uses typed results."],
+        [c("7363025"), "2026-07-13", "Rate-limit semaphore, all parse errors surfaced, exponential backoff."],
+        [c("2dca655"), "2026-07-13", "Graceful empty RAG results; embedding-model version check."],
+        [c("2cedecd"), "2026-07-13", "Configuration and README for production architecture."],
+        [c("f8a357b"), "2026-07-13", "LangSmith tracing for LLM and LangGraph."],
+        [c("db883b9"), "2026-07-13", "Increased LLM timeout (later found to break Windows)."],
+        [c("356be57"), "2026-07-13", "Critic skill examples aligned with the Disagreement schema."],
+        [c("41d1e43, 9bd2145"), "2026-07-13", "README renamed to AFAMA."],
     ], [1, 0.9, 4])
     story += [H2("14.2  Windows port and retrieval fixes (November 2026)")]
     story += table([
         ["Issue", "Symptom", "Root cause", "Fix"],
         ["Python too new", "Dependency wheels unavailable", "System Python 3.15", "Python 3.12 venv"],
         ["onnxruntime", c("DLL load failed while importing onnxruntime_pybind11_state"), "VC++ runtime missing", "Installed VC++ 2015+ Redistributable"],
-        ["Every LLM call failed", c("OverflowError: timeout doesn't fit into C timeval"), "Timeout 9 999 999 s exceeds the Windows socket limit (~2 147 483 s)", c("LLM_TIMEOUT") + " capped at 2 000 000 s (" + c("fc6463d") + ")"],
-        ["ISO 26262 never indexed", "MarkItDown asked for " + c("markitdown[pdf]") + "; file skipped", "PDF extras not installed", "Extras added to requirements (" + c("fc6463d") + ")"],
-        ["PDF embedding crashed", c("input length exceeds the context length"), "Whole documents embedded in one call", "Overlapping chunking; " + c("ollama.embed(truncate=True)") + "; chunk ids (" + c("fc6463d") + ")"],
-        ["Vector index at risk", "Git warned LF→CRLF on " + c(".bin") + " files", "autocrlf treated binaries as text", c(".gitattributes") + " (" + c("3c139e3") + ")"],
-        ["Out of memory", "Run killed during first LLM call", "8B model on 14 GB shared RAM", "Switched to " + c("llama3.2:3b") + "; full run verified (" + c("3c139e3") + ")"],
+        ["Every LLM call failed", c("OverflowError: timeout doesn't fit into C timeval"), "Timeout 9 999 999 s exceeds the Windows socket limit (~2 147 483 s)", c("LLM_TIMEOUT") + " capped at 2 000 000 s (" + c("505739d") + ")"],
+        ["ISO 26262 never indexed", "MarkItDown asked for " + c("markitdown[pdf]") + "; file skipped", "PDF extras not installed", "Extras added to requirements (" + c("505739d") + ")"],
+        ["PDF embedding crashed", c("input length exceeds the context length"), "Whole documents embedded in one call", "Overlapping chunking; " + c("ollama.embed(truncate=True)") + "; chunk ids (" + c("505739d") + ")"],
+        ["Vector index at risk", "Git warned LF→CRLF on " + c(".bin") + " files", "autocrlf treated binaries as text", c(".gitattributes") + " (" + c("bc015e6") + ")"],
+        ["Out of memory", "Run killed during first LLM call", "8B model on 14 GB shared RAM", "Switched to " + c("llama3.2:3b") + "; full run verified (" + c("bc015e6") + ")"],
         ["Domain-locked retrieval", "Brake queries searched for camera evidence", "Hard-coded queries", "Queries derived from request and scenario (§4.5)"],
         ["Large documents under-used", "Only one ISO chunk reached the LLM", "De-duplication by file name", "Per-chunk de-duplication with per-file cap and character budget (§4.5)"],
     ], [1.1, 1.6, 1.5, 1.8])
@@ -1155,7 +1155,7 @@ echo approve | python main.py --task-id TEST-001
     story += table([
         ["Symptom", "Likely cause", "Action"],
         [c("Failed to reach 'ollama' backend after 3 attempts"), "Ollama not running, model not pulled, out of memory.", "Start Ollama; " + c("ollama list") + "; " + c("ollama ps") + "; use a smaller model."],
-        [c("OverflowError: timeout doesn't fit into C timeval"), "Pre-fix code on Windows.", "Update to " + c("fc6463d") + " or later; keep " + c("LLM_TIMEOUT") + " ≤ 2 000 000."],
+        [c("OverflowError: timeout doesn't fit into C timeval"), "Pre-fix code on Windows.", "Update to " + c("505739d") + " or later; keep " + c("LLM_TIMEOUT") + " ≤ 2 000 000."],
         [c("ImportError: DLL load failed … onnxruntime"), "VC++ runtime missing.", c("winget install Microsoft.VCRedist.2015+.x64")],
         ["pip: no matching distribution", "Python version too new, or network timeout.", "Use Python 3.12; " + c("pip install --timeout 60 --retries 8 …")],
         [c("input length exceeds the context length") + " during ingest", "Pre-fix embedder.", "Update code; " + c("python main.py --ingest") + "."],

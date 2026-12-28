@@ -1,5 +1,5 @@
 """
-Central configuration for AutoAgent.
+Central configuration for AFAMA.
 
 Environment variables override defaults. Create a .env file
 in the project root for local development.
@@ -78,7 +78,7 @@ LLM_MAX_CONCURRENT = max(1, int(os.getenv("LLM_MAX_CONCURRENT", "1" if LLM_BACKE
 
 # ── ChromaDB ───────────────────────────────────────────────────
 CHROMA_PERSIST_DIR = str(PROJECT_ROOT / "rag" / "vectorstores" / "chroma_db")
-CHROMA_COLLECTION = os.getenv("CHROMA_COLLECTION", "autoagent_knowledge")
+CHROMA_COLLECTION = os.getenv("CHROMA_COLLECTION", "afama_knowledge")
 
 # ── Retrieval ──────────────────────────────────────────────────
 RETRIEVAL_TOP_K = int(os.getenv("RETRIEVAL_TOP_K", "5"))

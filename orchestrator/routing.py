@@ -6,7 +6,7 @@ import structlog
 
 from orchestrator.state import InvestigationState
 
-logger = structlog.get_logger("autoagent.routing")
+logger = structlog.get_logger("afama.routing")
 
 
 

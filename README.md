@@ -1,8 +1,8 @@
-# Automotive_Faliure_Analysis_Multi Agent
+# Automotive Failure Analysis Agents (AFAMA)
 
 **A local, auditable multi-agent system for automotive failure investigation.**
 
-AFAMA orchestrates a pipeline of eight specialized AI agents, all running locally via [Ollama](https://ollama.com/) or a self-hosted [vLLM](https://docs.vllm.ai/) server, to investigate failure scenarios, synthesize expert engineering opinions, and produce structured, traceable reports. No external API keys or cloud services are required, ensuring complete data privacy and intellectual property protection.
+AFAMA (Automotive Failure Analysis Multi-Agent) orchestrates a pipeline of eight specialized AI agents, all running locally via [Ollama](https://ollama.com/) or a self-hosted [vLLM](https://docs.vllm.ai/) server, to investigate failure scenarios, synthesize expert engineering opinions, and produce structured, traceable reports. No external API keys or cloud services are required, ensuring complete data privacy and intellectual property protection.
 
 ---
 
@@ -134,8 +134,8 @@ Before installing AFAMA, ensure the following are available on the host system:
 1. Clone the repository:
 
    ```bash
-   git clone https://github.com/<your-org>/autoagent.git
-   cd autoagent
+   git clone https://github.com/Wiki1998-dev/automotive-failure-analysis-agents.git
+   cd automotive-failure-analysis-agents
    ```
 
 2. Create and activate a virtual environment:
@@ -203,7 +203,7 @@ AFAMA is configured exclusively through environment variables, read from a `.env
 | Variable | Default | Description |
 |---|---|---|
 | `EMBED_MODEL` | `nomic-embed-text` | Ollama embedding model. Must match the model used during ingestion; a mismatch raises an explicit error at startup. |
-| `CHROMA_COLLECTION` | `autoagent_knowledge` | ChromaDB collection name. |
+| `CHROMA_COLLECTION` | `afama_knowledge` | ChromaDB collection name. |
 | `RETRIEVAL_TOP_K` | `5` | Number of documents returned per RAG query. |
 
 ### MCP Server Ports
@@ -264,7 +264,7 @@ python main.py --ingest
 ## Project Structure
 
 ```text
-autoagent/
+automotive-failure-analysis-agents/
 |
 +-- agents/                  Agent implementations
 |   +-- base_specialist.py   Base class for Technical, Quality, and Compliance agents
