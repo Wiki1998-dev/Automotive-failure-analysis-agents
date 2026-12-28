@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 import config
 
 mcp = FastMCP("analysis-server")
+app = mcp.http_app()  # ASGI app: uvicorn mcp_servers.analysis_server:app
 
 DATA_DIR = config.DATA_DIR / "scenarios"
 

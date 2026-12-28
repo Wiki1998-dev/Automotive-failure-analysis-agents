@@ -552,7 +552,7 @@ Autoagent/
     story.append(P("What " + c("python main.py") + " does, in order:"))
     story += numbered([
         "Parse " + c("--ingest") + ", " + c("--query") + ", " + c("--model") + ", " + c("--task-id") + "; generate " + c("INV-YYYYMMDD-HHMMSS") + " if no id is given.",
-        "Install a SIGTERM handler that logs " + c("investigation_aborted") + " and exits with code 130.",
+        "Install a SIGTERM handler that logs " + c("investigation_aborted") + " and exits with code 143.",
         "Build the knowledge adapter; ingest " + c("data/") + " if the collection is empty or " + c("--ingest") + " was passed.",
         "Create the " + c("LLM") + " client for the configured backend and model.",
         "Wrap LLM and adapter in a frozen " + c("PipelineContext") + ".",
@@ -798,7 +798,7 @@ class QualityAgent(BaseSpecialistAgent):
                    "boundary lets each server be deployed as its own service later without changing agent code."))
     story += table([
         ["Server", "Tool", "Purpose"],
-        [c("knowledge_server"), c("search_internal_docs, find_similar_incidents, search_requirements"), "RAG search over the knowledge base (adapter injected with " + c("set_adapter()") + ")."],
+        [c("knowledge_server"), c("search_internal_docs, find_similar_incidents, search_requirements"), "RAG search over the knowledge base (adapter injected with " + c("set_adapter()") + " or built on first use)."],
         [c("analysis_server"), c("get_scenario_metadata"), "Load " + c("data/scenarios/<id>.json") + "; used by " + c("gather_evidence") + "."],
         [c("analysis_server"), c("compare_sensor_predictions, get_xai_summary"), "Sensor disagreement and explainability summaries for a scenario."],
         [c("automation_server"), c("save_report"), "Write " + c("workspace/reports/<task_id>.md") + "; an existing file is first backed up with a UTC timestamp suffix."],
@@ -809,9 +809,9 @@ class QualityAgent(BaseSpecialistAgent):
                    "outside the workspace."))
     story.append(P("To run a server as an independent process:"))
     story.append(code("""
-uvicorn mcp_servers.knowledge_server:mcp  --port 8100
-uvicorn mcp_servers.analysis_server:mcp   --port 8101
-uvicorn mcp_servers.automation_server:mcp --port 8102
+uvicorn mcp_servers.knowledge_server:app  --port 8100
+uvicorn mcp_servers.analysis_server:app   --port 8101
+uvicorn mcp_servers.automation_server:app --port 8102
 """))
     story.append(P("Then replace the in-process imports in " + c("orchestrator/nodes.py") + " and "
                    + c("agents/automation_agent.py") + " with FastMCP client calls. The port variables in "
@@ -843,7 +843,7 @@ uvicorn mcp_servers.automation_server:mcp --port 8102
         ["test_reports", "TR-017, TR-021", "Validation results"],
         ["model_cards", "camera_vit_v4, fusion_logic", "Camera model and fusion logic descriptions"],
         ["scenarios", "SC-042.json", "Also read directly by the analysis server"],
-        ["Standards", "ISO26262.pdf (7.3 MB)", "Converted with MarkItDown; ≈250 chunks"],
+        ["Standards", "(not included)", "Your own licensed copies, e.g. ISO 26262; git-ignored, converted with MarkItDown"],
     ], [1, 1.8, 2.4])
     story.append(P("Total: 260 entries in the collection. The corpus is focused on camera/radar pedestrian "
                    "detection; investigations of other systems need matching documents in " + c("data/") + "."))
@@ -904,14 +904,15 @@ uvicorn mcp_servers.automation_server:mcp --port 8102
         [c("LLM_MODEL"), "llama3.1", "Ollama chat model. Reference PC uses " + c("llama3.2:3b") + "."],
         [c("LLM_TEMPERATURE"), "0.1", "Sampling temperature for all agents."],
         [c("LLM_MAX_TOKENS"), "4096", "Max output tokens per call."],
-        [c("LLM_TIMEOUT"), "9999999 → capped 2 000 000 s", "Per-request timeout. Capped because Windows sockets reject larger values."],
+        [c("LLM_NUM_CTX"), "8192", "Context window (prompt + output) requested from Ollama."],
+        [c("LLM_TIMEOUT"), "3600 s", "Per-request timeout. Capped at 2 000 000 s because Windows sockets reject larger values."],
         [c("LLM_MAX_CONCURRENT"), "1 (ollama) / 4 (vllm)", "Concurrent LLM calls across threads."],
         [c("PARALLEL_SPECIALISTS"), "false (ollama) / true (vllm)", "Run the three specialists concurrently."],
-        [c("OLLAMA_BASE_URL"), "http://localhost:11434", "Ollama server (chat). Embeddings use the ollama library default host."],
+        [c("OLLAMA_BASE_URL"), "http://localhost:11434", "Ollama server for chat and embeddings."],
         [c("EMBED_MODEL"), "nomic-embed-text", "Embedding model; must match the ingested collection."],
         [c("VLLM_BASE_URL"), "http://localhost:8000/v1", "vLLM OpenAI-compatible endpoint."],
         [c("VLLM_MODEL"), "meta-llama/Llama-3.1-8B-Instruct", "Model id served by vLLM."],
-        [c("VLLM_API_KEY"), "(empty)", "Only if the vLLM server requires auth. A warning is printed when unset."],
+        [c("VLLM_API_KEY"), "(empty)", "Only if the vLLM server requires auth. A warning is printed when unset with the vllm backend."],
         [c("CHROMA_COLLECTION"), "autoagent_knowledge", "ChromaDB collection name."],
         [c("RETRIEVAL_TOP_K"), "5", "Base hits per query (evidence agent fetches 2×)."],
         [c("EVIDENCE_MAX_CHUNKS_PER_SOURCE"), "3", "Max chunks from one file in the evidence prompt."],
@@ -1066,7 +1067,7 @@ VLLM_BASE_URL=http://gpu-server:8000/v1
 VLLM_MODEL=meta-llama/Llama-3.1-8B-Instruct
 """))
     story += [H2("13.8  Verification recipes")]
-    story.append(P("There is no automated test suite yet. These checks were used during development:"))
+    story.append(P("Run " + c("pytest") + " first (fake models, no server needed). These manual checks cover the real models:"))
     story.append(code("""
 # Import smoke test (all modules load, dependencies present)
 python -c "import main, mcp_servers.knowledge_server, mcp_servers.analysis_server, mcp_servers.automation_server"
@@ -1089,8 +1090,8 @@ echo approve | python main.py --task-id TEST-001
     story += [H2("13.9  Repository practice")]
     story += bullets([
         c(".gitattributes") + " marks " + c("chroma_db/**") + ", " + c("*.bin") + ", " + c("*.sqlite3") + " and " + c("*.pdf") + " as binary. Without it, Windows line-ending conversion can corrupt the vector index on commit.",
-        "The built vector store is committed so fresh clones work without ingestion; rebuild and commit it when " + c("data/") + " or chunking changes.",
-        c("venv/") + ", " + c(".env") + " and " + c("__pycache__/") + " are excluded locally via " + c(".git/info/exclude") + ". Adding a project " + c(".gitignore") + " is recommended.",
+        "The vector store built from the sample documents is committed so fresh clones work without ingestion. Never commit a store that contains a licensed standard.",
+        c("venv/") + ", " + c(".env") + ", " + c("__pycache__/") + " and " + c("data/Standards/") + " are excluded by " + c(".gitignore") + ".",
         "Commits are authored under the maintainer's git identity.",
     ])
     brk(story)
@@ -1138,17 +1139,14 @@ echo approve | python main.py --task-id TEST-001
     story += [H1("15  Known Limitations and Roadmap")]
     story += table([
         ["Area", "Limitation", "Suggested improvement"],
-        ["Retry loop", "Synthesis retries use the identical prompt; validator issues are not fed back, so at temperature 0.1 a retry rarely changes the result.", "Pass " + c("validation_report.issues") + " into the synthesis prompt on retries."],
         ["Critic", "The critic sees the three opinions but not the evidence report, so it cannot check claims against sources.", "Add the evidence report (or its source list) to the critic prompt."],
-        ["Human approval", "CLI " + c("input()") + " only; any answer other than " + c("approve") + " rejects.", "Streamlit or API approval; confirm unexpected input."],
         ["Proposed actions", "Always the same two actions.", "Let synthesis propose actions within the " + c("ProposedAction") + " contract."],
         ["MCP usage", "Evidence agent calls the adapter directly; knowledge-server tools are unused; ports unused.", "Route retrieval through the tools; add a client mode."],
         ["Corpus", "Focused on camera/radar pedestrian detection.", "Add documents per system (brakes, steering, powertrain)."],
         ["Model quality", "3B model under-uses long evidence and can mix details (the sample report says “dusk” for a night scenario).", "Larger model or GPU host; add a reranker; keep validation strict."],
-        ["Context window", "Ollama " + c("num_ctx") + " is not set explicitly; protection relies on the evidence budget.", "Expose " + c("num_ctx") + " in config and size budgets from it."],
-        ["Testing", "No automated tests or CI.", "Unit tests for parsing, routing and selection; a recorded-response integration test."],
+        ["Context window", c("LLM_NUM_CTX") + " and the evidence budget are set independently.", "Size the evidence budget from " + c("LLM_NUM_CTX") + "."],
+        ["Testing", "Tests use fake models only; no CI.", "Run pytest in CI; add a recorded-response integration test."],
         ["Privacy", "LangSmith tracing, if enabled, sends prompts off-host.", "Keep disabled or self-host."],
-        ["Code hygiene", "Backoff cap constant is far larger than its “30 s” comment (harmless: max wait is 4 s).", "Set the constant to 30."],
     ], [1.1, 2.6, 2.3])
     brk(story)
 

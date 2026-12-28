@@ -30,7 +30,7 @@ AFAMA is designed for automotive engineers, quality assurance teams, and complia
 2. **Specialist Analysis.** Runs three independent analyses — Technical, Quality, and Compliance — either concurrently (vLLM) or sequentially (Ollama), depending on backend configuration.
 3. **Critique.** Cross-examines the three specialist opinions to surface contradictions, weak claims, and evidence gaps.
 4. **Synthesis.** Unifies all findings into a single, balanced investigation report.
-5. **Validation.** Automatically quality-checks the synthesis against the source evidence, retrying up to two times if it falls below threshold.
+5. **Validation.** Automatically quality-checks the synthesis against the source evidence, retrying up to two times, with the validator's objections, if it falls below threshold.
 6. **Human Approval.** Presents the finished report for human review and approval before any automated action is taken.
 7. **Automation.** Upon approval, saves the report to disk and creates a structured engineering follow-up ticket.
 
@@ -42,7 +42,7 @@ Every stage writes its inputs, outputs, and agent decisions to an append-only st
 
 | Feature | Description |
 |---|---|
-| **Fully Local Execution** | Runs against Ollama (Llama 3.1, Mistral, etc.) or a self-hosted vLLM server. No data leaves the host machine. |
+| **Fully Local Execution** | Runs against Ollama (Llama 3.1, Mistral, etc.) or a self-hosted vLLM server. No data leaves the host machine unless you enable LangSmith tracing, which uploads prompts and responses to a cloud service (off by default). |
 | **Pluggable LLM Backends** | Switch between `ollama` and `vllm` via a single environment variable. Each backend exposes an identical interface. |
 | **LangGraph Orchestration** | Graph-based workflow with a strongly-typed `InvestigationState` TypedDict. Conditional edges handle validation retries and approval routing. |
 | **Model Context Protocol (MCP)** | Capability servers (Knowledge, Analysis, Automation) expose tools via FastMCP, decoupling retrieval and file I/O from agent logic. |
@@ -51,7 +51,7 @@ Every stage writes its inputs, outputs, and agent decisions to an append-only st
 | **Structured Audit Logging** | Every agent action is written to `audit/events.jsonl` via a thread-safe rotating file handler. Reads and writes share a lock to prevent partial-line races under concurrent execution. |
 | **Prompt Separation** | Agent personas and instructions are stored as Markdown files under `skills/`. Engineers can tune agent behaviour without modifying Python code. |
 | **Rate Limiting and Backoff** | A configurable semaphore (`LLM_MAX_CONCURRENT`) caps simultaneous LLM calls. Retries use exponential backoff with full jitter to avoid thundering-herd recovery. |
-| **SIGTERM Handling** | A signal handler flushes the audit log and exits cleanly on `SIGTERM`, suitable for containerized and systemd-managed deployments. |
+| **SIGTERM Handling** | On `SIGTERM` the run is recorded as aborted in the audit log and exits cleanly on `SIGTERM`, suitable for containerized and systemd-managed deployments. |
 
 ---
 
@@ -184,8 +184,10 @@ AFAMA is configured exclusively through environment variables, read from a `.env
 | `LLM_MODEL` | `llama3.1` | Ollama model name. |
 | `LLM_TEMPERATURE` | `0.1` | Sampling temperature applied to all agents. |
 | `LLM_MAX_TOKENS` | `4096` | Maximum output tokens per request. |
+| `LLM_NUM_CTX` | `8192` | Context window (prompt + output) requested from Ollama. Raise it for longer evidence, lower it if memory is short. |
+| `LLM_TIMEOUT` | `3600` | Seconds before a single LLM request is given up. |
 | `LLM_MAX_CONCURRENT` | `1` (Ollama) / `4` (vLLM) | Maximum simultaneous LLM calls across all threads. |
-| `OLLAMA_BASE_URL` | `http://localhost:11434` | Ollama server address. Override for remote or containerized deployments. |
+| `OLLAMA_BASE_URL` | `http://localhost:11434` | Ollama server address, used for chat and embeddings. Override for remote or containerized deployments. |
 | `VLLM_BASE_URL` | `http://localhost:8000/v1` | vLLM OpenAI-compatible endpoint. Override for cloud or Kubernetes deployments. |
 | `VLLM_MODEL` | `meta-llama/Llama-3.1-8B-Instruct` | Model identifier passed to the vLLM server. |
 | `VLLM_API_KEY` | _(none)_ | Required only if the vLLM server has authentication enabled. |
@@ -242,7 +244,7 @@ python main.py --model llama3 --task-id INV-2026-001
 
 ### Force re-ingestion of the knowledge base
 
-Run this after adding new documents to `data/` or after changing the embedding model:
+Run this after adding new documents to `data/` removing documents, or after changing the embedding model. The index is rebuilt from scratch; the old one is kept if embedding fails:
 
 ```bash
 python main.py --ingest
@@ -323,7 +325,7 @@ autoagent/
 
 **Embedding model changes.** If `EMBED_MODEL` is changed after an initial ingestion, the ChromaDB collection metadata will not match and AFAMA will raise a `RuntimeError` at startup. Run `python main.py --ingest` to rebuild the index with the new model.
 
-**Concurrent execution.** Set `PARALLEL_SPECIALISTS=true` only when using vLLM, which supports concurrent batching. Setting it with Ollama causes connection drops because Ollama processes one request at a time per model by default.
+**Concurrent execution.** Set `PARALLEL_SPECIALISTS=true` only when using vLLM, which supports concurrent batching. Setting it with Ollama can cause connection drops because Ollama processes one request at a time per model by default.
 
 **Rate limiting.** `LLM_MAX_CONCURRENT` controls the semaphore that gates all LLM calls across threads. The default is `1` for Ollama and `4` for vLLM. Raise the vLLM value based on available GPU memory and server configuration.
 
@@ -331,20 +333,35 @@ autoagent/
 
 **Audit log integrity.** The `audit/events.jsonl` file is append-only. Do not modify or truncate it during a running investigation. Log rotation is handled automatically by `RotatingFileHandler` (10 MB per file, five backup files retained).
 
-**Report backups.** If a report file for a given task identifier already exists in `workspace/reports/`, the previous version is automatically backed up with a UTC timestamp suffix before the new file is written.
+**Report backups.** If a report file for a given task identifier already exists in `workspace/reports/`, the previous version is automatically backed up with a UTC timestamp suffix before the new file is written. If the backup fails, nothing is overwritten.
+
+**Standards documents.** Standards such as ISO 26262 are copyrighted and are not included. Put your own licensed copy in `data/Standards/` (git-ignored) and run `python main.py --ingest`. The vector store then contains the text of the standard, so do not commit or share it.
 
 **MCP servers as independent processes.** In the default CLI mode, MCP tool functions are called in-process. To run the servers independently (for example, as microservices), start each server with its configured port:
 
 ```bash
-uvicorn mcp_servers.knowledge_server:mcp --port 8100
-uvicorn mcp_servers.analysis_server:mcp  --port 8101
-uvicorn mcp_servers.automation_server:mcp --port 8102
+uvicorn mcp_servers.knowledge_server:app --port 8100
+uvicorn mcp_servers.analysis_server:app  --port 8101
+uvicorn mcp_servers.automation_server:app --port 8102
 ```
+
+The servers have no authentication, so keep them on localhost or behind an authenticating proxy. Clients connect to `http://<host>:<port>/mcp`.
 
 Replace the in-process function calls in `orchestrator/nodes.py` with FastMCP client calls pointing to the appropriate service addresses.
 
 ---
 
+## Tests
+
+```bash
+pip install -r requirements.txt pytest
+pytest
+```
+
+The tests use fake models and temporary folders; no Ollama or vLLM server is needed.
+
+---
+
 ## License
 
-See the [LICENSE](./LICENSE) file for details.
+This repository does not contain a license file yet.

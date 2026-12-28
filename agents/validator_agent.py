@@ -8,8 +8,37 @@ specialist opinions to detect overclaims or unsupported conclusions.
 import json
 from core.llm import LLM
 from core.skill_loader import load_skill
-from core.schemas import ValidationReport
+from core.schemas import ValidationIssue, ValidationReport
 from core.logger import log_event
+
+
+# Pass criteria from skills/validator_agent.md that can be checked in code
+MAX_UNSUPPORTED_FRACTION = 0.30
+
+
+def enforce_pass_criteria(report: ValidationReport) -> ValidationReport:
+    """
+    Overrule a "passed" verdict that contradicts the report's own contents;
+    small models often return passed=true next to critical issues.
+    """
+    if not report.passed:
+        return report
+
+    reasons = []
+    if any(i.severity == "critical" for i in report.issues):
+        reasons.append("the report lists a critical issue")
+    total = report.supported_claims + report.unsupported_claims
+    if total > 0 and report.unsupported_claims / total > MAX_UNSUPPORTED_FRACTION:
+        reasons.append(f"{report.unsupported_claims} of {total} claims are unsupported")
+
+    if reasons:
+        report.passed = False
+        report.issues.append(ValidationIssue(
+            severity="warning",
+            description="Verdict changed from passed to failed: " + " and ".join(reasons) + ".",
+            recommendation="Resolve the listed issues before accepting the synthesis.",
+        ))
+    return report
 
 
 class ValidatorAgent:
@@ -49,6 +78,7 @@ Produce a ValidationReport as JSON.
             schema=ValidationReport,
             system=self.skill,
         )
+        report = enforce_pass_criteria(report)
 
         log_event(
             "agent_complete",

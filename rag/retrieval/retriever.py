@@ -9,9 +9,9 @@ class Retriever:
     def __init__(self, store: ChromaStore):
         self.store = store
 
-    def retrieve(self, query: str, top_k: int = 5) -> list[dict]:
+    def retrieve(self, query: str, top_k: int = 5, category: str | None = None) -> list[dict]:
         """
         Standard retrieve interface expected by KnowledgeAdapter.
         Returns list of {"text", "score", "metadata"}.
         """
-        return self.store.search(query=query, top_k=top_k)
+        return self.store.search(query=query, top_k=top_k, category=category)

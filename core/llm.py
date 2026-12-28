@@ -28,15 +28,23 @@ T = TypeVar("T", bound=BaseModel)
 # Caps the number of simultaneous LLM calls across all threads.
 # Default 1 = safe for Ollama (single-request server).
 # Raise via LLM_MAX_CONCURRENT env var when using vLLM.
-_LLM_SEMAPHORE = threading.Semaphore(
-    int(config.LLM_MAX_CONCURRENT) if hasattr(config, "LLM_MAX_CONCURRENT") else 1
-)
+_LLM_SEMAPHORE = threading.Semaphore(config.LLM_MAX_CONCURRENT)
+
+MAX_BACKOFF_SECONDS = 30.0
 
 
 
 class LLMParseError(Exception):
     """Raised when the LLM response cannot be parsed into the expected schema after all retries."""
     pass
+
+
+class LLMSetupError(RuntimeError):
+    """The server rejected the request in a way no retry can fix (bad key, unknown model).
+
+    Deliberately not handled by the graph nodes: every agent would fail the
+    same way, so the investigation stops instead of producing an empty report.
+    """
 
 
 class LLM:
@@ -87,12 +95,15 @@ class LLM:
                         max_tokens=self.max_tokens,
                     )
             except Exception as e:
+                if getattr(e, "status_code", None) in (401, 403, 404):
+                    raise LLMSetupError(
+                        f"'{self.backend_name}' rejected the request for model "
+                        f"'{self.model}': {e}. Check the model name, base URL and API key."
+                    ) from e
                 last_err = e
                 if attempt < retries:
                     # Exponential backoff with full jitter: wait in [0, 2^attempt] seconds
-                    cap = 2 ** attempt
-                    wait = random.uniform(0, cap)
-                    wait = min(wait, 3000000000000000000000000000000000.0)   # never sleep more than 30 s
+                    wait = random.uniform(0, min(2 ** attempt, MAX_BACKOFF_SECONDS))
                     print(
                         f"  ⚠ {self.backend_name} connection error "
                         f"(attempt {attempt}/{retries}): "
@@ -174,13 +185,19 @@ class LLM:
         if not candidates:
             raise ValueError("No JSON object found in LLM response")
 
+        example = cls._build_example(schema)
         errors = []
         for candidate in candidates:
             try:
-                return schema.model_validate_json(candidate)
+                parsed = schema.model_validate_json(candidate)
             except ValidationError as e:
                 errors.append(str(e))
                 continue
+            # The placeholder example from the prompt is itself schema-valid
+            if json.loads(candidate) == example:
+                errors.append("response repeats the placeholder example")
+                continue
+            return parsed
 
         # None of the candidates validated — raise with ALL errors, not just the last
         # Surfacing only errors[-1] hides which candidates were tried
@@ -266,14 +283,7 @@ class LLM:
         that appear LATER in the text first, since models tend to put
         their real answer after any preamble or schema echo.
         """
-        text = text.strip()
-
-        # Strip markdown code fences (may be multiple)
-        if "```" in text:
-            lines = text.split("\n")
-            lines = [l for l in lines if not l.strip().startswith("```")]
-            text = "\n".join(lines).strip()
-
+        # Markdown fences need no special handling: they lie outside the braces.
         candidates: list[str] = []
         i = 0
         n = len(text)

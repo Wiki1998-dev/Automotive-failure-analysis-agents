@@ -39,7 +39,6 @@ class OllamaBackend(LLMBackend):
 
         self.model = model or config.LLM_MODEL
         self.base_url = base_url or config.OLLAMA_BASE_URL
-        # Set a timeout (default 300s) to avoid hanging indefinitely on concurrent loads
         self._client = ollama.Client(host=self.base_url, timeout=config.LLM_TIMEOUT)
 
     def chat(self, messages: list[dict], temperature: float, max_tokens: int) -> str:
@@ -49,6 +48,7 @@ class OllamaBackend(LLMBackend):
             options={
                 "temperature": temperature,
                 "num_predict": max_tokens,
+                "num_ctx": config.LLM_NUM_CTX,
             },
         )
         return response["message"]["content"]
@@ -78,8 +78,12 @@ class VLLMBackend(LLMBackend):
         self.model = model or config.VLLM_MODEL
         self.base_url = base_url or config.VLLM_BASE_URL
         self.api_key = api_key or config.VLLM_API_KEY
-        # Set a timeout (default 300s) to avoid hanging indefinitely on network issues
-        self._client = OpenAI(base_url=self.base_url, api_key=self.api_key, timeout=config.LLM_TIMEOUT)
+        # Always pass a key: with None the OpenAI client falls back to
+        # OPENAI_API_KEY and would send that secret to the vLLM server, or
+        # refuses to start if it is unset.
+        self._client = OpenAI(
+            base_url=self.base_url, api_key=self.api_key or "EMPTY", timeout=config.LLM_TIMEOUT,
+        )
 
     def chat(self, messages: list[dict], temperature: float, max_tokens: int) -> str:
         response = self._client.chat.completions.create(
@@ -88,7 +92,7 @@ class VLLMBackend(LLMBackend):
             temperature=temperature,
             max_tokens=max_tokens,
         )
-        return response.choices[0].message.content
+        return response.choices[0].message.content or ""
 
 
 def build_backend(

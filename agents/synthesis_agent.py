@@ -25,7 +25,13 @@ class SynthesisAgent:
         quality_opinion: dict,
         compliance_opinion: dict,
         comparative_review: dict,
+        previous_synthesis: dict | None = None,
+        validation_report: dict | None = None,
     ) -> FinalSynthesis:
+        """
+        On a retry, ``previous_synthesis`` and ``validation_report`` carry the
+        rejected attempt and the validator's objections to it.
+        """
         log_event("agent_start", "synthesis_agent", task_id)
 
         prompt = f"""
@@ -49,6 +55,21 @@ Critic's Comparative Review:
 Produce a balanced FinalSynthesis as JSON. Only accept findings
 that are adequately supported. Reject overclaimed conclusions.
 Preserve uncertainty where warranted.
+"""
+
+        if validation_report and previous_synthesis:
+            prompt += f"""
+Your previous attempt did not pass validation.
+
+Previous synthesis:
+{json.dumps(previous_synthesis, indent=2)}
+
+Validation report:
+{json.dumps(validation_report, indent=2)}
+
+Revise the synthesis to resolve every issue the evidence allows you to
+resolve. Move findings that cannot be supported to the rejected findings
+or unresolved points.
 """
 
         synthesis = self.llm.generate_structured(

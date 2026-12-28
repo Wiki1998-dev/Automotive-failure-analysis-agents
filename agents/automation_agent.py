@@ -38,6 +38,8 @@ class AutomationAgent:
                       data={"action": "save_report", "path": r.path})
         except Exception as e:
             results.append(AutomationResult(success=False, action_type="save_report", error=str(e)))
+            log_event("action_failed", "automation_agent", task_id,
+                      data={"action": "save_report", "error": str(e)}, status="error")
 
         # ── Action 2: Create follow-up ticket ──
         try:
@@ -61,6 +63,8 @@ class AutomationAgent:
                       data={"action": "create_ticket", "ticket_id": r.ticket_id})
         except Exception as e:
             results.append(AutomationResult(success=False, action_type="create_ticket", error=str(e)))
+            log_event("action_failed", "automation_agent", task_id,
+                      data={"action": "create_ticket", "error": str(e)}, status="error")
 
         log_event("agent_complete", "automation_agent", task_id, data={"actions": len(results)})
         return results

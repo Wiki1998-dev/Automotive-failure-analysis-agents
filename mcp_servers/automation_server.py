@@ -9,6 +9,7 @@ Uses FastMCP lifespan to create directories at startup (not at import time).
 """
 
 import json
+import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 from datetime import datetime, timezone
@@ -30,6 +31,27 @@ async def lifespan(server):
 
 
 mcp = FastMCP("automation-server", lifespan=lifespan)
+app = mcp.http_app()  # ASGI app: uvicorn mcp_servers.automation_server:app
+
+
+def _safe_name(task_id: str) -> str:
+    """Turn a task ID into a filename that cannot leave the workspace on any OS."""
+    name = re.sub(r"[^\w.\- ]", "_", re.split(r"[/\\]", task_id)[-1]).strip(". ")
+    if not name:
+        raise ValueError(f"Task ID {task_id!r} cannot be used as a filename.")
+    return name
+
+
+def _create_unique(directory: Path, stem: str, suffix: str) -> Path:
+    """Atomically create an empty file named stem[-N]suffix that did not exist."""
+    n = 1
+    while True:
+        path = directory / f"{stem}{'' if n == 1 else f'-{n}'}{suffix}"
+        try:
+            path.touch(exist_ok=False)
+            return path
+        except FileExistsError:
+            n += 1
 
 
 # ── Response models ───────────────────────────────────────────
@@ -53,18 +75,13 @@ def save_report(
 ) -> SaveReportResult:
     """Save a markdown investigation report to workspace/reports/<task_id>.md."""
     REPORT_DIR.mkdir(parents=True, exist_ok=True)
-    # Prevent path traversal by extracting only the filename
-    safe_name = Path(task_id).name
+    safe_name = _safe_name(task_id)
     path = REPORT_DIR / f"{safe_name}.md"
 
-    # Backup if exists
+    # Backup if exists. A failed backup must stop the save, not lose the old report.
     if path.exists():
         timestamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-        backup_path = REPORT_DIR / f"{safe_name}_backup_{timestamp}.md"
-        try:
-            backup_path.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
-        except Exception:
-            pass
+        path.replace(_create_unique(REPORT_DIR, f"{safe_name}_backup_{timestamp}", ".md"))
 
     path.write_text(report_markdown, encoding="utf-8")
     return SaveReportResult(success=True, path=str(path))
@@ -78,8 +95,8 @@ def create_ticket(
 ) -> CreateTicketResult:
     """Create an engineering follow-up ticket and persist it to workspace/tickets/."""
     TICKET_DIR.mkdir(parents=True, exist_ok=True)
-    ticket_id = f"ENG-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}"
-    path = TICKET_DIR / f"{ticket_id}.json"
+    path = _create_unique(TICKET_DIR, f"ENG-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}", ".json")
+    ticket_id = path.stem
     payload = {
         "ticket_id": ticket_id,
         "title": title,

@@ -78,7 +78,7 @@ def gather_evidence(state: InvestigationState, config: RunnableConfig) -> dict:
 
     # Extract scenario ID (e.g., SC-042) from user request, or fall back to task_id
     match = re.search(r"\b(SC-\d+)\b", state["user_request"], re.IGNORECASE)
-    scenario_id = match.group(1) if match else task_id
+    scenario_id = match.group(1).upper() if match else task_id
 
     # ── Call the MCP tool via its decorated boundary ──
     scenario_data = _mcp_get_scenario_metadata(scenario_id=scenario_id)
@@ -223,6 +223,9 @@ def run_synthesis(state: InvestigationState, config: RunnableConfig) -> dict:
             quality_opinion=state["quality_opinion"],
             compliance_opinion=state["compliance_opinion"],
             comparative_review=state["comparative_review"],
+            # Set only on a retry: what the validator objected to
+            previous_synthesis=state.get("final_synthesis"),
+            validation_report=state.get("validation_report"),
         )
         logger.info("node_complete", node="run_synthesis", task_id=task_id,
                     accepted=len(synthesis.accepted_findings),
@@ -337,6 +340,18 @@ def prepare_human_review(state: InvestigationState) -> dict:
 # ──────────────────────────────────────────────────────────────
 # Node: human approval (waits for input)
 # ──────────────────────────────────────────────────────────────
+_DECISIONS = {"approve": "approve", "yes": "approve", "y": "approve",
+              "reject": "reject", "no": "reject", "n": "reject"}
+
+
+def _ask(prompt: str) -> str | None:
+    """input() that returns None at end of input (closed or exhausted stdin)."""
+    try:
+        return input(prompt).strip()
+    except EOFError:
+        return None
+
+
 def human_approval(state: InvestigationState) -> dict:
     """
     Pauses for human review and approval.
@@ -354,10 +369,20 @@ def human_approval(state: InvestigationState) -> dict:
         print(f"  - {action['action_type']} (risk: {action['risk_level']})")
     print()
 
-    decision = input("Approve these actions? (approve/reject): ").strip().lower()
+    # Ask again on a typo: a wrong guess would discard the whole investigation.
+    # No answer at all is never an approval.
     feedback = ""
-    if decision == "reject":
-        feedback = input("Feedback (why rejected): ").strip()
+    while True:
+        answer = _ask("Approve these actions? (approve/reject): ")
+        if answer is None:
+            decision, feedback = "reject", "No decision received (end of input)."
+            break
+        decision = _DECISIONS.get(answer.lower())
+        if decision:
+            if decision == "reject":
+                feedback = _ask("Feedback (why rejected): ") or ""
+            break
+        print(f"  '{answer}' is not a valid answer. Please type 'approve' or 'reject'.")
 
     log_event(
         "human_decision",

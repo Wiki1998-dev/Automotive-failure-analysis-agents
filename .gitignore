@@ -1,0 +1,15 @@
+# Secrets and local settings
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+.pytest_cache/
+
+# Rotated audit logs (audit/events.jsonl itself is a tracked sample)
+audit/events.jsonl.*
+
+# Licensed standards: keep local copies, never publish them
+data/Standards/

@@ -23,14 +23,17 @@ class SearchResult:
 class KnowledgeAdapter:
     def __init__(self, retriever):
         """
-        Accepts any object with a .retrieve(query, top_k) method
+        Accepts any object with a .retrieve(query, top_k, category) method
         that returns list[dict] with keys: text, score, metadata.
         """
         self.retriever = retriever
 
-    def search(self, query: str, top_k: int = 5) -> list[SearchResult]:
+    def search(
+        self, query: str, top_k: int = 5, category: str | None = None,
+    ) -> list[SearchResult]:
+        """Search all documents, or only one data/ sub-folder (category)."""
         try:
-            raw_results = self.retriever.retrieve(query, top_k=top_k)
+            raw_results = self.retriever.retrieve(query, top_k=top_k, category=category)
         except EmptyRAGError:
             logger.warning("rag_empty_results", query=query[:120])
             return []

@@ -25,13 +25,18 @@ from orchestrator.graph import build_graph
 logger = structlog.get_logger("autoagent.main")
 
 
-def _install_sigterm_handler(task_id: str) -> None:
-    """Flush audit log and exit cleanly on SIGTERM (K8s, systemd)."""
+class _Terminated(BaseException):
+    """Raised in the main thread by SIGTERM."""
+
+
+def _install_sigterm_handler() -> None:
+    """Turn SIGTERM (K8s, systemd) into an exception.
+
+    The handler must not log: it can interrupt a log write that holds the audit
+    lock, and waiting for that lock would deadlock. main() logs after unwinding.
+    """
     def _handler(signum, frame):  # noqa: ANN001
-        logger.warning("sigterm_received", task_id=task_id)
-        log_event("investigation_aborted", "orchestrator", task_id,
-                  data={"signal": "SIGTERM"}, status="error")
-        sys.exit(130)
+        raise _Terminated
     signal.signal(signal.SIGTERM, _handler)
 
 
@@ -52,10 +57,27 @@ def main():
     parser.add_argument("--task-id", type=str, default=None, help="Investigation task ID (default: auto-generated)")
     args = parser.parse_args()
 
-    # ── Step 5 first pass: generate task_id so SIGTERM handler has it ──
     task_id = args.task_id or f"INV-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
-    _install_sigterm_handler(task_id)
+    _install_sigterm_handler()
 
+    try:
+        _run(args, task_id)
+    except _Terminated:
+        logger.warning("sigterm_received", task_id=task_id)
+        log_event("investigation_aborted", "orchestrator", task_id,
+                  data={"signal": "SIGTERM"}, status="error")
+        sys.exit(128 + signal.SIGTERM)
+    except KeyboardInterrupt:
+        logger.warning("investigation_aborted", task_id=task_id, reason="KeyboardInterrupt")
+        log_event("investigation_aborted", "orchestrator", task_id)
+        sys.exit(128 + signal.SIGINT)
+    except Exception as e:
+        logger.error("investigation_failed", task_id=task_id, error=str(e))
+        log_event("investigation_error", "orchestrator", task_id, data={"error": str(e)}, status="error")
+        raise
+
+
+def _run(args: argparse.Namespace, task_id: str) -> None:
     logger.info("pipeline_init", phase="rag_setup")
     adapter = build_knowledge_adapter(force_reingest=args.ingest)
 
@@ -80,19 +102,10 @@ def main():
     logger.info("investigation_start", task_id=task_id, request_preview=user_request[:80])
 
     # ── Run the graph ──
-    try:
-        final_state = graph.invoke(
-            initial_state,
-            config={"configurable": {"pipeline_ctx": ctx}},
-        )
-    except KeyboardInterrupt:
-        logger.warning("investigation_aborted", task_id=task_id, reason="KeyboardInterrupt")
-        log_event("investigation_aborted", "orchestrator", task_id)
-        sys.exit(1)
-    except Exception as e:
-        logger.error("investigation_failed", task_id=task_id, error=str(e))
-        log_event("investigation_error", "orchestrator", task_id, data={"error": str(e)}, status="error")
-        raise
+    final_state = graph.invoke(
+        initial_state,
+        config={"configurable": {"pipeline_ctx": ctx}},
+    )
 
     decision = final_state.get("human_decision", "unknown")
     logger.info("investigation_complete", task_id=task_id, decision=decision)

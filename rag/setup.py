@@ -21,13 +21,15 @@ def build_knowledge_adapter(force_reingest: bool = False) -> KnowledgeAdapter:
         persist_dir=config.CHROMA_PERSIST_DIR,
         collection_name=config.CHROMA_COLLECTION,
         embedder=embedder,
+        for_rebuild=force_reingest,
     )
 
     # Only ingest if empty or forced
     if store.count == 0 or force_reingest:
         print(f"[RAG] Ingesting documents from {config.DATA_DIR} ...")
         documents = load_all_documents(config.DATA_DIR)
-        count = store.upsert_documents(documents)
+        # A forced ingest starts from scratch, so removed files disappear too
+        count = store.rebuild(documents) if force_reingest else store.upsert_documents(documents)
         print(f"[RAG] Ingested {count} documents into ChromaDB.")
     else:
         print(f"[RAG] ChromaDB already has {store.count} documents. Skipping ingestion.")
